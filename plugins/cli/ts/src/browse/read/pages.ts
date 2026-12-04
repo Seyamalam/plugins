@@ -542,6 +542,10 @@ export async function extractFilled(page: Page, selector: string | null, timeout
     reread = true;
     await settle(page, monotonic() + SETTLE_LIMIT);
     got = record(await page.call(READPAGES_EXTRACT, [selector, nav], { frame: page.mainFrame, read: true }));
+    if (moved(page, got)) {
+      flag("read_reread_after_navigation", true);
+      throw new BrowseError("the page navigated while reading it; try again", null, "page_navigated");
+    }
   }
   if (reread) flag("read_reread_after_navigation", true);
   if (waited) flag("read_waited_for_content", true);

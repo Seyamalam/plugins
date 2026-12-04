@@ -8,7 +8,7 @@ const FULL_SECOND = { title: "Second", url: "http://s/second", text: "the second
 const FULL_FIRST = { title: "First", url: "http://s/first", text: "the first document ".repeat(20), matched: 1, status: 200 };
 const THIN_FIRST = { title: "First", url: "http://s/first", text: "short", matched: 1, status: 200 };
 
-type Step = { flip?: boolean; throw?: boolean; result?: Record<string, unknown> };
+type Step = { flip?: boolean; to?: string; throw?: boolean; result?: Record<string, unknown> };
 
 class RedirectingPage {
   url = "http://s/first";
@@ -25,6 +25,7 @@ class RedirectingPage {
     const fallback: Step = { result: FULL_SECOND };
     const step = this.steps.at(this.extracts - 1) ?? fallback;
     if (step.flip) this.url = "http://s/second";
+    if (step.to !== undefined) this.url = step.to;
     if (step.throw) throw new BrowseError("the page navigated while reading it; try again", null, "page_navigated");
     return { ...(step.result ?? FULL_SECOND) };
   }
@@ -69,6 +70,18 @@ describe("a read that navigates mid-read is read again", () => {
     expect(got["title"]).toBe("Second");
     expect(String(got["text"])).toContain("the second document");
     expect(page.extracts).toBe(4);
+  });
+
+  test("a last re-extraction that a further navigation superseded fails as retryable", async () => {
+    const steps: Step[] = [{ result: THIN_FIRST }, { flip: true, throw: true }, { to: "http://s/third", result: FULL_SECOND }];
+    let caught: unknown;
+    try {
+      await read(steps, 1.2);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(BrowseError);
+    expect((caught as BrowseError).code).toBe("page_navigated");
   });
 
   test("a plain read sets no reread flag", async () => {
